@@ -91,9 +91,15 @@ export function deepHistory(d){
   return `<section class="dp-view dp-history">
     <div class="dp-section-head"><div><p class="dp-eyebrow">실전 5분할</p><h2>최근 주문</h2></div><span class="dp-counter">최대 30건</span></div>
     ${rows.length?`<ul>${rows.map(o=>{
-      const qty=num(o.qty),side=o.side==='BUY'?'매수':'매도';
-      return `<li><span class="dp-order-side dp-order-${o.side==='BUY'?'buy':'sell'}">${side}</span><div><strong>${market(o.market)??'종목 미확인'}</strong><small>${Number.isInteger(o.slot)&&o.slot>=1&&o.slot<=5?`분할 ${o.slot} · `:''}<span class="dp-order-date">${date(o.at)} KST</span></small></div><div><strong>${qty===0?'체결 없음':unit(qty,'개',8)}</strong><small>수수료 <span class="dp-order-fee">${unit(num(o.fee),'원',8)}</span></small></div></li>`;
+      const qty=num(o.qty), selling=o.side==='SELL',side=selling?'매도':'매수';
+      const rate=qty>0&&n(o.realized_return_pct)?o.realized_return_pct:null;
+      return `<li><span class="dp-order-side dp-order-${selling?'sell':'buy'}">${side}</span><div><strong>${market(o.market)??'종목 미확인'}</strong><small>${Number.isInteger(o.slot)&&o.slot>=1&&o.slot<=5?`분할 ${o.slot} · `:''}<span class="dp-order-date">${date(o.at)} KST</span></small></div><div><strong>${qty===0?'체결 없음':unit(qty,'개',8)}</strong><small>수수료 <span class="dp-order-fee">${unit(num(o.fee),'원',8)}</span></small></div>
+        <dl class="dp-order-money"><div><dt>${side} 체결금액</dt><dd>${unit(qty>0?num(o.executed_krw):null,'원',2)}</dd></div>
+          <div><dt>${selling?'실수령액':'실지출액'}</dt><dd>${unit(qty>0?num(o.cash_flow_krw):null,'원',2)}</dd></div>
+          ${selling?`<div class="dp-order-return"><dt>실현 수익률</dt><dd class="dp-${tone(rate)}">${signed(rate,'%')}</dd></div>`:''}
+        </dl></li>`;
     }).join('')}</ul>`:'<div class="dp-empty"><strong>아직 완료된 주문이 없습니다.</strong><p>주문 결과가 원장에 반영되면 여기에 표시됩니다.</p></div>'}
+    <p class="dp-slot-meta dp-history-note">실지출·실수령과 매도 수익률은 수수료 반영. 부분 매도는 체결된 수량만 계산하며, 확인할 수 없는 값은 —로 표시합니다.</p>
   </section>`;
 }
 export function deepResearch(){

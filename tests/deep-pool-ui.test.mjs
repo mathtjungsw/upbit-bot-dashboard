@@ -40,6 +40,22 @@ test('history is KST and distinguishes no fills from amounts',()=>{
  assert.doesNotMatch(r,/<script>/);
  assert.match(deepResearch(),/실전과 별도/);
 });
+test('recent orders show KRW fills and fee-aware realized returns for sells only',()=>{
+ const row={slot:1,market:'KRW-A',qty:'1',fee:'50',at:'2026-11-28T16:20:00Z'};
+ const html=deepHistory({deep_pool:{recent:[
+   {...row,side:'BUY',executed_krw:100000,cash_flow_krw:100050},
+   {...row,side:'SELL',executed_krw:98800,cash_flow_krw:98750,realized_return_pct:-1.3},
+   {...row,side:'SELL'},
+   {...row,side:'SELL',qty:'0',realized_return_pct:0},
+ ]}});
+ assert.match(html,/매수 체결금액<\/dt><dd>100,000원/);
+ assert.match(html,/실지출액<\/dt><dd>100,050원/);
+ assert.match(html,/매도 체결금액<\/dt><dd>98,800원/);
+ assert.match(html,/실수령액<\/dt><dd>98,750원/);
+ assert.match(html,/실현 수익률<\/dt><dd class="dp-down">−1\.30%/);
+ assert.equal((html.match(/실현 수익률<\/dt>/g)||[]).length,3);
+ assert.equal((html.match(/실현 수익률<\/dt><dd class="dp-neutral">—/g)||[]).length,2);
+});
 test('coin valuation is distinct from cash and no unknown mark is counted as zero',()=>{
  const s=slots();
  s.forEach(x=>x.holdings_value_krw=0);

@@ -68,10 +68,15 @@
 .dp-history{gap:3px}
 .dp-history ul{list-style:none;padding:0;display:grid;gap:9px}
 .dp-history li{display:grid;grid-template-columns:max-content minmax(0,1fr) minmax(0,.8fr);gap:10px;align-items:center}
-.dp-history li div:last-child{text-align:right}
+.dp-history li>div:last-of-type{text-align:right}
 .dp-history small{display:block;color:var(--dp-muted);font-size:.8125rem;overflow-wrap:anywhere}
 .dp-order-date,.dp-order-fee{display:inline-block}
 .dp-order-fee{max-width:100%}
+.dp-order-money{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;border-top:1px solid var(--dp-edge);padding-top:10px}
+.dp-order-money dt,.dp-history-note{color:var(--dp-muted);font-size:.8125rem}
+.dp-order-money dd{font-weight:740}
+.dp-order-money .dp-order-return{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;border-radius:8px;background:#f3f6fb;padding:6px 8px}
+.dp-history .dp-history-note{margin-top:6px}
 .dp-order-side{font-size:.875rem;padding:4px 7px;border-radius:7px;font-weight:700}
 .dp-order-buy{background:#ffeaf0;color:var(--dp-rise)}
 .dp-order-sell{background:#e7f0ff;color:var(--dp-fall)}
