@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {deepOverview,deepHistory,deepResearch} from '../docs/deep-pool.mjs';
+import {deepOverview,deepHistory,deepResearch,holdingNumbers} from '../docs/deep-pool.mjs';
 
 const slots=()=>Array.from({length:5},(_,i)=>({slot:i+1,status:'flat',cash_krw:10000,realized_krw:0,unrealized_krw:0}));
 const state=(s=slots())=>({deep_pool:{slots:s,version:'deep-pool-v1',mode:'live',initial:50000}});
@@ -23,7 +23,7 @@ test('unknown marks are not treated as zero; untrusted slot fields are not rende
 });
 test('pause, per-slot return and cooling are separate',()=>{
  const s=slots();Object.assign(s[0],{status:'cooling',cooldown_minutes:18});
- Object.assign(s[1],{status:'held',market:'KRW-TOKEN',position_pct:-2.46,trail_floor:44.76,unrealized_krw:-246});
+ Object.assign(s[1],{status:'held',market:'KRW-TOKEN',position_pct:-2.46,trail_floor:44.76,unrealized_krw:-246,holdings_value_krw:9754});
  const r=deepOverview({deep_pool:{...state(s).deep_pool,paused:true}});
  assert.match(r,/재진입까지 18분/);
  assert.match(r,/보유 1 \/ 5/);
@@ -52,4 +52,24 @@ test('coin valuation is distinct from cash and no unknown mark is counted as zer
  s[0].holdings_value_krw=null;
  r=deepOverview(state(s));
  assert.match(r,/합계 보유 코인 평가액<\/dt><dd class="dp-neutral">—/);
+});
+test('position cards display fee-aware cost and all three percent returns',()=>{
+ const s=slots();
+ Object.assign(s[0],{status:'held',market:'KRW-T',holdings_value_krw:108000,
+   position_metrics:{cost_krw:100000,current_pct:8,highest_pct:12.5,lowest_pct:-4.25,
+     observed_since:Date.parse('2026-12-01T02:10:00Z')/1000,high_includes_legacy_peak:true}});
+ const r=deepOverview(state(s));
+ for(const txt of ['보유분 투입 원금','100,000원','현재 평가액','108,000원','+8.00%',
+                   '최고 수익률','+12.50%','최저 수익률','−4.25%','최저 관측 시작 12.01 11:10 KST','최고는 기존 기록 포함'])
+   assert.ok(r.includes(txt),txt);
+});
+test('older server snapshots show cost when derivable but never assign unknown extrema',()=>{
+ const row={holdings_value_krw:96000,unrealized_krw:-4000};
+ const h=holdingNumbers(row);
+ assert.equal(h.cost,100000);
+ assert.ok(Math.abs(h.current+4)<1e-8);
+ assert.equal(h.high,undefined);
+ assert.equal(h.low,undefined);
+ assert.equal(holdingNumbers({...row,status:'pending'}).current,null);
+ assert.equal(holdingNumbers({holdings_value_krw:null,unrealized_krw:0}).cost,null);
 });

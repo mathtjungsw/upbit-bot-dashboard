@@ -11,7 +11,7 @@ const checks = {
   BELOW_MIN_ORDER:'최소 주문금액 미달', ORDER_PENDING:'매수 주문 체결 확인 중',
   PREVIOUS_ORDER_PENDING:'앞선 분할 주문 확인 대기', NO_FILL:'종료된 주문의 체결 수량 없음',
   SCAN_ERROR:'시세 스캔 중 오류', CHECK_ERROR:'후보 또는 주문 확인 중 오류',
-  PREVIOUS_CHECK_ERROR:'앞선 분할 처리 중 오류',
+  PREVIOUS_CHECK_ERROR:'앞선 분할 처리 중 오류', HELD_QUOTES_UNAVAILABLE:'보유 종목의 최신 호가 대기',
 };
 const f = (x, digits=0) => x.toLocaleString('ko-KR',{maximumFractionDigits:digits});
 const unit = (x, suffix, digits=0) => n(x) ? f(x,digits)+suffix : '—';
@@ -28,20 +28,34 @@ const date = x => {
   const get = k => parts.find(p=>p.type===k)?.value;
   return `${get('month')}.${get('day')} ${get('hour')}:${get('minute')}`;
 };
+const stamp = x => n(x)&&Math.abs(x)<8640000000000?date(new Date(x*1000).toISOString()):null;
+export function holdingNumbers(x){
+  const p=x.position_metrics;
+  const value=n(x.holdings_value_krw)?x.holdings_value_krw:null;
+  // Older snapshots already report both gross mark and mark minus remaining cost.
+  const derived=n(value)&&n(x.unrealized_krw)?value-x.unrealized_krw:null;
+  const cost=n(p?.cost_krw)&&p.cost_krw>0?p.cost_krw:derived>0?derived:null;
+  const current=x.status==='pending'?null:p?(n(p.current_pct)?p.current_pct:null):
+    n(value)&&n(cost)?(value/cost-1)*100:null;
+  return {value,cost,current,high:p?.highest_pct,low:p?.lowest_pct,since:stamp(p?.observed_since),
+    hasLegacyHigh:p?.high_includes_legacy_peak===true};
+}
 function card(x, paused) {
   const key=Object.hasOwn(labels,x.status)?x.status:'unknown', m=market(x.market);
   const label=paused&&key==='flat'?'신규 매수 중지':labels[key]??'상태 미확인';
   const title=m?m.slice(4):key==='pending'?'주문 확인 중':key==='unknown'||key==='held'?'종목 확인 중':'미보유';
   const supporting=m?'KRW 마켓':key==='cooling'?(n(x.cooldown_minutes)?`재진입까지 ${f(x.cooldown_minutes)}분`:'대기 시간 미확인'):key==='blocked'?'계좌 또는 주문 상태 확인 필요':key==='flat'?(paused?'가용 현금 유지':'조건 충족 시 매수'):'';
   const last=x.entry_check, check=last&&Object.hasOwn(checks,last.reason)?checks[last.reason]:null;
-  const at=last&&n(last.at)&&Math.abs(last.at)<8640000000000?date(new Date(last.at*1000).toISOString()):null;
-  const markAt=n(x.holdings_marked_at)&&Math.abs(x.holdings_marked_at)<8640000000000?date(new Date(x.holdings_marked_at*1000).toISOString()):null;
+  const at=stamp(last?.at), markAt=stamp(x.holdings_marked_at);
+  const h=m?holdingNumbers(x):null;
   return `<article class="dp-slot dp-state-${key}">
     <header class="dp-slot-head"><span class="dp-slot-id">분할 ${String(x.slot).padStart(2,'0')}</span><span class="dp-chip">${label}</span></header>
-    <div class="dp-slot-main"><div><h3>${title}</h3><span>${supporting}</span></div>${m?`<strong class="dp-${tone(x.position_pct)}">${signed(x.position_pct,'%')}</strong>`:''}</div>
-    <dl class="dp-slot-cash">${metric('원화 잔액',unit(x.cash_krw,'원'))}${m||key==='pending'?metric('보유 코인 평가액',unit(x.holdings_value_krw,'원')):''}</dl>
-    ${m&&markAt?`<p class="dp-slot-meta">가격 기준 ${markAt} KST</p>`:''}
-    <dl class="dp-slot-stats">${metric('실현손익',signed(x.realized_krw,'원'),tone(x.realized_krw))}${metric('평가손익',signed(x.unrealized_krw,'원'),tone(x.unrealized_krw))}</dl>
+    <div class="dp-slot-main"><div><h3>${title}</h3><span>${supporting}</span></div></div>
+    ${h?`<dl class="dp-slot-cash dp-position-now">${metric('보유분 투입 원금',unit(h.cost,'원'))}${metric('현재 평가액',unit(h.value,'원'))}<div class="dp-position-return"><dt>현재 수익률</dt><dd class="dp-${tone(h.current)}">${signed(h.current,'%')}</dd></div></dl>
+    ${markAt?`<p class="dp-slot-meta">가격 기준 ${markAt} KST</p>`:''}
+    <dl class="dp-slot-stats dp-position-extrema">${metric('최고 수익률',signed(h.high,'%'),tone(h.high))}${metric('최저 수익률',signed(h.low,'%'),tone(h.low))}</dl>
+    <p class="dp-slot-meta">${h.since?`최저 관측 시작 ${h.since} KST`:'최고·최저 기록 — 미수집'}${h.hasLegacyHigh?' · 최고는 기존 기록 포함':''}</p>`:''}
+    <dl class="dp-slot-stats">${metric('남은 원화',unit(x.cash_krw,'원'))}${metric('실현손익',signed(x.realized_krw,'원'),tone(x.realized_krw))}${h?metric('평가손익',signed(n(h.current)?h.value-h.cost:null,'원'),tone(n(h.current)?h.value-h.cost:null)):''}</dl>
     ${m?`<dl class="dp-slot-trail">${metric('트레일 청산선',unit(x.trail_floor,'원',8))}</dl>`:''}
     ${!m&&check?`<p class="dp-slot-meta dp-slot-check">최근 매수 검사 · ${check}${market(last.market)?` (${market(last.market)})`:''}${at?` · ${at} KST`:''}</p>`:''}
   </article>`;
@@ -66,7 +80,8 @@ export function deepOverview(d) {
     </section>
     <section class="dp-rule" aria-labelledby="dp-rules"><div class="dp-section-head"><div><p class="dp-eyebrow">전략 기준</p><h2 id="dp-rules">어떻게 운용하나요?</h2></div></div>
       <dl>${metric('진입','180일 고점 대비 50% 이상 하락')}${metric('트레일링','+15% 발동 · 고점 수익률에서 4%p 하락')}${metric('재진입','전량 매도 후 해당 분할만 1시간 대기')}${metric('손절','없음')}</dl>
-      <p>트레일 청산선은 매도 판단 기준이며 실제 체결가와 다를 수 있습니다.</p>
+      <p>코인별 수익률은 매수 수수료를 포함한 남은 보유분의 투입 원금 기준이며, 매도 수수료는 반영하지 않습니다. 최고·최저는 기록된 값으로 관측 공백은 포함하지 않습니다.</p>
+      <p>트레일 청산선은 별도의 매도 판단 기준이며 실제 체결가와 다를 수 있습니다.</p>
     </section>
   </div>`;
 }
