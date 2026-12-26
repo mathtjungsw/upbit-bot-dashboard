@@ -94,6 +94,25 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(data['frozen'])
         self.assertTrue(data['started_at'].endswith('+09:00'))
 
+    def test_new_study_is_active_old_study_and_its_dates_are_preserved(self):
+        self.export(policy={'version':'v16-strategy10-spike3-fixedstop6-trail4-gap1.5'})
+        old={'research_version':'strategy9-exits-fixed4-v1','research_started_at':'2026-10-01T09:00:00',
+             'updated_at':NOW.isoformat(),'controls':[]}
+        (self.root/'strategy9_research_summary.json').write_text(json.dumps(old))
+        reader=Reader(self.root)
+        data=reader.snapshot(True)
+        self.assertFalse(data['exit_research']['available'])
+        self.assertEqual(data['review']['status'],'not_started')
+        self.assertTrue(data['previous_exit_research']['available'])
+        new={**old,'research_version':'strategy10-spike23-stop6-atr-2x2-v1',
+             'research_started_at':'2026-10-02T10:00:00','controls':[{'name':'D',
+                'config':{'live_policy_match':True,'spike_limit':.03,'stop_mode':'fixed'}}]}
+        (self.root/'strategy10_research_summary.json').write_text(json.dumps(new))
+        data=reader.snapshot(True)
+        self.assertTrue(data['exit_research']['rows'][0]['live_policy_match'])
+        self.assertEqual(data['review']['milestones'][0]['due_at'],'2026-10-16T10:00:00+09:00')
+        self.assertEqual(data['previous_exit_review']['milestones'][0]['due_at'],'2026-10-15T09:00:00+09:00')
+
 
 class AuthTests(unittest.TestCase):
     def setUp(self):

@@ -22,3 +22,10 @@ test('fresh loop can still show buy-blocked status',()=>{
  const now=Date.parse('2026-11-01T09:00:00+09:00');
  assert.match(runtimePanel({last_loop_at:new Date(now).toISOString(),buy_blocked:true,failures:{}},now),/신규매수 보류/);
 });
+test('factorial study marks D live rather than A old baseline',()=>{
+ const html=exitResearch({available:true,version:'strategy10-spike23-stop6-atr-2x2-v1',rows:[
+ {name:'A',is_baseline:true},{name:'D',live_policy_match:true}]});
+ assert.match(html,/급등2%\/3% × ATR\/고정6%/);
+ assert.match(html,/D<span class="current-label">새 실전 조건/);
+ assert.doesNotMatch(html,/A<span class="current-label">새 실전 조건/);
+});

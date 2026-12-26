@@ -12,7 +12,7 @@ def parse(value):
     return result.replace(tzinfo=KST) if result.tzinfo is None else result.astimezone(KST)
 
 
-def schedule(root, research, now=None):
+def schedule(root, research, now=None, completion_file='research_review_completions.json'):
     now = now or dt.datetime.now(KST)
     if not research.get('available'):
         return dict(status='not_started', milestones=[], message='새 매도 연구 시작 대기')
@@ -25,7 +25,7 @@ def schedule(root, research, now=None):
     # Completions are operator records, not browser dismissal or elapsed-time inference.
     completed = {}
     warning = None
-    path = Path(root)/'research_review_completions.json'
+    path = Path(root)/completion_file
     if path.exists():
         try:
             saved = json.loads(path.read_text(encoding='utf-8'))
